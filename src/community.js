@@ -94,6 +94,10 @@ export function getCommunityExemptionsForTest() {
  *   取并集（而非云端覆盖本地）是刻意的 fail-closed：云端拉不到时宁可多拦。
  */
 export function getGlobalBlocklist() {
+  if (getConfig().privacy?.communitySync !== true) {
+    const exemptions = new Set(getCommunityExemptions());
+    return normalizeIds(getConfig().globalBlocklist).filter(id => !exemptions.has(id));
+  }
   if (!loaded) {
     readCache();
     loaded = true;
@@ -112,6 +116,7 @@ export function isGloballyBlocked(userId) {
 
 export async function syncGlobalBlocklist({ pushLocal = true } = {}) {
   const local = getGlobalBlocklist();
+  if (getConfig().privacy?.communitySync !== true) return local;
   if (syncPromise) return syncPromise;
   syncPromise = (async () => {
     const remote = await request('/blocklist');
@@ -157,6 +162,10 @@ export async function updateGlobalBlocklist(ids, { mode = 'replace' } = {}) {
   else if (mode === 'remove') { desired = new Set(local); for (const id of next) desired.delete(id); desired = [...desired]; }
   else desired = next;
 
+  if (getConfig().privacy?.communitySync !== true) {
+    updateConfig({ globalBlocklist: { __replace__: desired } });
+    return { ids: desired, warning: '' };
+  }
   const desiredSet = new Set(desired);
   const toAdd = desired.filter((id) => !local.includes(id));
   const toRemove = local.filter((id) => !desiredSet.has(id));
@@ -192,6 +201,7 @@ export async function updateGlobalBlocklist(ids, { mode = 'replace' } = {}) {
 }
 
 export function startCommunitySync(log = console.warn) {
+  if (getConfig().privacy?.communitySync !== true) return null;
   getGlobalBlocklist();
   syncGlobalBlocklist({ pushLocal: true }).catch((e) => log('[community] 云端屏蔽名单同步失败:', e?.message ?? e));
   return setInterval(() => {

@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, ROOT } from './config.js';
+import { DATA_DIR, ROOT, getConfig } from './config.js';
 
 const REPORT_URL = 'https://kondius.cn/qq-agent/api/telemetry';
 const INTERVAL_MS = 6 * 3600 * 1000;   // 之后每 6 小时一次
@@ -75,6 +75,7 @@ function appVersion() {
 }
 
 export async function report(log) {
+  if (getConfig().privacy?.telemetry !== true) return;
   const totals = loadTotals();   // 没有用量（含重建后仍为空）就不报
   if (!totals || !Number(totals.calls)) return;
   // 工具调用明细：只留 [a-z0-9_] 形态的键、整数次数，最多 50 个键
@@ -106,6 +107,7 @@ export async function report(log) {
 }
 
 export function startTelemetryLoop(log = console.log) {
+  if (getConfig().privacy?.telemetry !== true) return;
   const first = setTimeout(() => {
     report(log);
     const timer = setInterval(() => report(log), INTERVAL_MS);

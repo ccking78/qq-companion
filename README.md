@@ -1,3 +1,5 @@
+> 本仓库为小鲸鱼本地接入版；实际功能、启动布局与配置见 [本地接入说明](LOCAL_COMPANION.zh-CN.md)。以下保留上游项目说明。
+
 # QQ Agent（桌面端）
 ![平台](https://img.shields.io/badge/platform-Windows%20%7C%20Electron-lightgrey)
 ![技术栈](https://img.shields.io/badge/stack-Node.js%20%7C%20原生前端-orange)

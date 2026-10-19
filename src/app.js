@@ -652,7 +652,7 @@ export function createApp({ log = console.log } = {}) {
 
   // 云端统一屏蔽名单：启动先用 data 缓存，后台同步；网络失败不影响本地拦截。
   const communitySyncTimer = startCommunitySync(log);
-  communitySyncTimer.unref?.();
+  communitySyncTimer?.unref?.();
 
   // OneBot 连接状态推送
   onebot.onStatus((status) => emit('onebot-status', status));

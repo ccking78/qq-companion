@@ -2,6 +2,7 @@
 // 纯函数在 stickers.js；这里管缓存、TTL 和 OneBot 交互。
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { getConfig, DATA_DIR } from './config.js';
 import { safeFetchBinary } from './safe-fetch.js';
 import {
@@ -226,32 +227,53 @@ export class StickerManager {
 
     // ① 图片字节：协议端缓存优先（get_image），其次直链下载
     let bytes = null;
-    try { bytes = await this.#getImageBytes({ url, file }); } catch { bytes = null; }
+    const savedPath = localStickerPath(existing?.localFile || existing?.url || '');
+    try {
+      bytes = savedPath ? fs.readFileSync(savedPath) : await this.#getImageBytes({ url, file });
+    } catch { bytes = null; }
     // ② 本地转存（双保险，发送最稳的形态）
-    let localFile = '';
-    if (bytes) {
+    let localFile = savedPath ? `file:///${savedPath.replace(/\\/g, '/')}` : '';
+    if (bytes && !localFile) {
       try { localFile = this.#saveLocalImage(id, bytes); }
       catch (error) { console.warn(`[sticker] 本地转存写盘失败: ${error?.message ?? error}`); }
     }
 
-    // ③ QQ 原生收藏（必定调用）：有字节走 base64；没字节把 url 交给 QQ 服务端自取
+    // NapCat 4.18 requires an actual shared local file, unlike SnowLuma's base64 API.
+    const napcat = getConfig().sticker?.qqProtocol === 'napcat';
     let emojiId = String(existing?.emojiId || '').trim();
+    let qqMeta = null;
     let qqCollectError = '';
     if (!emojiId) {
       try {
-        const addRef = bytes ? `base64://${bytes.toString('base64')}` : url;
-        const ret = await this.onebot.call('add_custom_face', { file: addRef });
-        emojiId = String(ret?.emoji_id ?? '').trim();
-        if (!emojiId) throw new Error('add_custom_face 未返回 emoji_id');
+        if (napcat) {
+          const uploadPath = localStickerPath(localFile);
+          if (!uploadPath || !bytes) throw new Error('NapCat 收藏需要已转存的本地图片');
+          qqMeta = await this.#collectNapcat(uploadPath, bytes);
+          emojiId = String(qqMeta.emoId ?? qqMeta.emojiId ?? qqMeta.emoji_id ?? '').trim();
+          if (!emojiId) throw new Error('QQ 收藏回查缺少 emojiId');
+        } else {
+          const addRef = bytes ? `base64://${bytes.toString('base64')}` : url;
+          const ret = await this.onebot.call('add_custom_face', { file: addRef });
+          emojiId = String(ret?.emoji_id ?? '').trim();
+          if (!emojiId) throw new Error('add_custom_face 未返回 emoji_id');
+        }
       } catch (error) {
         qqCollectError = String(error?.message ?? error);
       }
     }
 
-    // ④ 备注写进 QQ 收藏（best-effort，QQ 面板里能看到这条备注）
+    // Native description APIs also differ. Do not confuse a failed note with a failed collection.
     if (emojiId && noteText) {
-      try { await this.onebot.call('modify_custom_face', { emoji_id: emojiId, desc: noteText.slice(0, 20) }); }
-      catch { /* 备注失败不影响收藏 */ }
+      try {
+        if (napcat) {
+          await this.onebot.call('set_custom_face_desc', {
+            emoji_id: emojiId, res_id: String(qqMeta?.resId || existing?.resId || ''),
+            md5: String(qqMeta?.md5 || existing?.md5 || ''), desc: noteText.slice(0, 20)
+          });
+        } else {
+          await this.onebot.call('modify_custom_face', { emoji_id: emojiId, desc: noteText.slice(0, 20) });
+        }
+      } catch { /* 备注失败不影响收藏 */ }
     }
 
     // ⑤ 定"当前可发送"的地址：本地转存 > QQ 收藏回查的长效表情 url > 原 url（僵尸）
@@ -274,6 +296,7 @@ export class StickerManager {
       this.note(id, { note: noteText });
       const target = this.entries.find((e) => e.id === id) || existing;
       if (emojiId) target.emojiId = emojiId;
+      if (qqMeta) { target.resId = String(qqMeta.resId); target.md5 = String(qqMeta.md5); }
       if (localFile) { target.url = localFile; target.localFile = localFile; }
       else if (sendUrl && !String(target.url || '').startsWith('file:///')) target.url = sendUrl;
       if (file) target.qqFile = file;
@@ -285,13 +308,13 @@ export class StickerManager {
 
     const entry = {
       id,
-      resId: emojiId || id,
+      resId: String(qqMeta?.resId || emojiId || id),
       emojiId,
       qqFile: file,
       url: sendUrl,
       sourceUrl: url,                  // 保留原始 url 备查
       localFile,
-      md5: '',
+      md5: String(qqMeta?.md5 || ''),
       desc: noteText.slice(0, 20),
       localNote: noteText,
       tags: [],
@@ -309,6 +332,32 @@ export class StickerManager {
     saveStickerStore(this.entries);
     entry.qqCollectError = qqCollectError;   // 仅供本次返回提示，不入库
     return entry;
+  }
+
+  /** 本机 NapCat 原生收藏：先去重，再上传，最后按文件 MD5 确认。 */
+  async #collectNapcat(uploadPath, bytes) {
+    const md5 = createHash('md5').update(bytes).digest('hex').toUpperCase();
+    const lookup = async () => {
+      const ret = await this.onebot.call('fetch_custom_face_detail', { count: 500 });
+      const list = Array.isArray(ret) ? ret : ret?.data;
+      if (!Array.isArray(list)) throw new Error('QQ 收藏回查未返回列表');
+      return list.find((x) => String(x?.md5 || '').toUpperCase() === md5 && x?.resId);
+    };
+    // Before mutating, check for an earlier successful upload (including ambiguous timeouts).
+    const existing = await lookup();
+    if (existing) return existing;
+    let uploadError;
+    try {
+      const ret = await this.onebot.call('add_custom_face', { file: uploadPath }, 90000);
+      if (ret?.result != null && Number(ret.result) !== 0) throw new Error('QQ 收藏返回失败码 ' + ret.result);
+    } catch (error) { uploadError = error; }
+    // Query only: never repeat an upload after an ambiguous response or timeout.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+      const found = await lookup();
+      if (found) return found;
+    }
+    throw uploadError || new Error('QQ 尚未回查到该收藏，本地图片已保留');
   }
 
   /**

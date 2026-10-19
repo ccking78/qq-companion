@@ -25,6 +25,8 @@ export const DATA_DIR = process.env.QQ_AGENT_DATA_DIR || path.join(ROOT, `data${
 export const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 
 export const DEFAULT_CONFIG = {
+  // Local evaluation profile: keep optional third-party services off.
+  privacy: { communitySync: false, telemetry: false, remotePriceFeed: false },
   // OpenAI 兼容 API（必填才能跑）
   api: {
     // 出厂留空：这是作者本机的网关地址，对其他人毫无意义，
@@ -240,6 +242,8 @@ export const DEFAULT_CONFIG = {
   },
   // 表情包
   sticker: {
+    // napcat: 本机共享路径上传，并用 MD5 回查原生收藏结果。
+    qqProtocol: 'snowluma',
     enabled: true,
     promptMaxStickers: 10,
     collectEnabled: true,

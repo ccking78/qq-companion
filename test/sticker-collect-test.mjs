@@ -71,6 +71,7 @@ const mock = http.createServer((req, res) => {
 const mockPort = await new Promise((r) => mock.listen(0, '127.0.0.1', () => r(mock.address().port)));
 const base = `http://127.0.0.1:${mockPort}`;
 
+const { getConfig } = await import('../src/config.js');
 const { OneBotClient } = await import('../src/onebot.js');
 const { StickerManager, localStickerPath } = await import('../src/sticker-manager.js');
 const { normalizeStickerEntry, loadStickerStore, saveStickerStore } = await import('../src/stickers.js');
@@ -146,6 +147,44 @@ await c.check('幂等补录：无 emojiId 的老条目再收藏一次会被补�
   assert.equal(callsOf('add_custom_face').length, 1, '应补调 add_custom_face');
   assert.equal(saved.emojiId, 'E1');
   assert.ok(localStickerPath(saved.url), '地址应升级为本地转存');
+});
+
+// NapCat 4.18: add_custom_face accepts an absolute local path and returns a native result.
+await c.check('NapCat 收藏使用受控本地路径并按 MD5 回查云端，正确写备注', async () => {
+  getConfig().sticker.qqProtocol = 'napcat';
+  const md5 = 'B26B54932DDC1FE476D8A3CB213156D9';
+  const seen = []; let uploaded = false;
+  const napcat = { async call(action, body) {
+    seen.push({action,body});
+    if (action === 'get_image') return {file:fixtureCache};
+    if (action === 'fetch_custom_face_detail') return uploaded ? [{emoId:7,resId:'N7',md5,url:'https://example.com/n7'}] : [];
+    if (action === 'add_custom_face') { assert.ok(path.isAbsolute(body.file)); assert.ok(body.file.startsWith(path.join(dataDir,'sticker-images'))); uploaded=true; return {result:0}; }
+    if (action === 'set_custom_face_desc') { assert.deepEqual(body,{emoji_id:'7',res_id:'N7',md5,desc:'测试收藏'}); return {result:0}; }
+    throw new Error('unexpected action');
+  }};
+  const sm = new StickerManager(napcat);
+  const saved = await sm.collect('nap7',{file:'cache',note:'测试收藏'});
+  assert.equal(saved.qqCollectError,''); assert.equal(saved.emojiId,'7'); assert.equal(saved.resId,'N7'); assert.equal(saved.md5,md5);
+  assert.equal(seen.filter(x=>x.action==='add_custom_face').length,1);
+  assert.equal(seen.filter(x=>x.action==='set_custom_face_desc').length,1);
+  await sm.collect('nap7',{file:'cache',note:'测试收藏'});
+  assert.equal(seen.filter(x=>x.action==='add_custom_face').length,1,'重复收藏不再上传');
+  delete getConfig().sticker.qqProtocol;
+});
+await c.check('NapCat 上传超时只回查，不重复上传；已有 MD5 跳过上传',async()=>{
+  getConfig().sticker.qqProtocol='napcat';
+  let adds=0, uploaded=false;
+  const md5='B26B54932DDC1FE476D8A3CB213156D9';
+  const napcat={async call(action){
+    if(action==='get_image')return {file:fixtureCache};
+    if(action==='fetch_custom_face_detail')return uploaded?[{emoId:8,resId:'N8',md5}]:[];
+    if(action==='add_custom_face'){adds++;uploaded=true;throw new Error('timeout');}
+    throw new Error('unexpected action');
+  }};
+  const sm=new StickerManager(napcat);
+  const a=await sm.collect('nap8',{file:'cache'});assert.equal(a.qqCollectError,'');assert.equal(a.emojiId,'8');assert.equal(adds,1);
+  const b=await sm.collect('nap9',{file:'cache'});assert.equal(b.emojiId,'8');assert.equal(adds,1);
+  delete getConfig().sticker.qqProtocol;
 });
 
 // ── 5. 搬家自愈 ─────────────────────────────────────────────────────────

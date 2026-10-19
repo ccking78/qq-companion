@@ -21,7 +21,7 @@
 //           peak/image/note/src 可选，与内置表条目同构。
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR } from './config.js';
+import { DATA_DIR, getConfig } from './config.js';
 import { setRemotePrices } from './model-prices.js';
 import { FIXED_PRICE_FEED_URL } from './community.js';
 
@@ -140,6 +140,7 @@ function writeDiskCache(url, prices) {
  * @returns {Promise<object>} 最新状态
  */
 export async function refreshPriceFeed(_url) {
+  if (!testOverrideUrl && getConfig().privacy?.remotePriceFeed !== true) { status.enabled = false; return priceFeedStatus(); }
   // 生产地址固定；测试可通过显式 API 注入本地 fixture，不暴露给 UI/配置。
   const url = testOverrideUrl || FIXED_PRICE_FEED_URL;
   status.url = url;
@@ -177,6 +178,11 @@ export async function refreshPriceFeed(_url) {
  *    这个模块绝不允许以任何方式影响主程序（未捕获的 rejection 也算）。
  */
 export function initPriceFeed(_url) {
+  if (!testOverrideUrl && getConfig().privacy?.remotePriceFeed !== true) {
+    if (timer) { clearInterval(timer); timer = null; }
+    status.enabled = false;
+    return;
+  }
   // 价格表地址固定为官网公开地址；内部测试 override 不由 UI/配置传入。
   const url = testOverrideUrl || FIXED_PRICE_FEED_URL;
   if (timer) { clearInterval(timer); timer = null; }

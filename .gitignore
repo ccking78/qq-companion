@@ -49,3 +49,12 @@ release/
 community.key
 
 .goal-baseline/
+
+# Local companion runtime and private diagnostics
+napcat/
+data-local/
+napcat-local/
+logs/
+*.private.json
+verify-local-*.mjs
+repair-local-*.mjs

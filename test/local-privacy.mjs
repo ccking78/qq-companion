@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+const fixture=fs.mkdtempSync(path.join(os.tmpdir(),'qq-agent-privacy-'));
+process.env.QQ_AGENT_DATA_DIR = fixture;
+const {updateConfig} = await import('../src/config.js');
+const community = await import('../src/community.js');
+const prices = await import('../src/price-feed.js');
+const telemetry = await import('../src/telemetry.js');
+let requests = 0;
+globalThis.fetch = async () => { requests++; throw new Error('unexpected_network'); };
+updateConfig({globalBlocklist:['100001'], privacy:{communitySync:false, telemetry:false, remotePriceFeed:false}});
+assert.equal(community.startCommunitySync(), null);
+assert.deepEqual(await community.syncGlobalBlocklist(), ['100001']);
+assert.deepEqual((await community.updateGlobalBlocklist(['100002'], {mode:'add'})).ids, ['100001','100002']);
+assert.deepEqual((await community.updateGlobalBlocklist(['100001'], {mode:'remove'})).ids, ['100002']);
+prices.initPriceFeed(); await prices.refreshPriceFeed();
+assert.equal(prices.priceFeedStatus().enabled, false);
+telemetry.startTelemetryLoop(); await telemetry.report(()=>{});
+assert.equal(requests, 0);
+console.log(JSON.stringify({ok:true, unexpected_network_requests:requests, local_blocklist_preserved:true}));
+
+fs.rmSync(fixture,{recursive:true,force:true});

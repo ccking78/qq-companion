@@ -27,6 +27,8 @@ const LOCAL_HOSTS = /^(127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]|host\.docker\.i
  *   OpenRouter 的 reasoning:{} → 网关 400，思考模式失效还多打一次降级请求。
  */
 const MODEL_RULES = [
+  // Verified Cockpit model: preserve explicit reasoning effort for this local profile.
+  { dialect: 'openai-o', host: LOCAL_HOSTS, model: /^gpt-6-luna$/, supports: ['effort'] },
   // 本地端点优先（域名命中就不管模型名了）
   { dialect: 'ollama', host: LOCAL_HOSTS, model: null, supports: ['off', 'on'] },
   { dialect: 'local-openai', host: LOCAL_HOSTS, model: null, supports: [] },

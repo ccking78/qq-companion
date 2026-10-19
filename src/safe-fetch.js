@@ -111,7 +111,10 @@ async function lookupWithTimeout(hostname) {
   return Promise.race([dnsLookup(hostname, { all: true, verbatim: true }), timeout]).finally(() => clearTimeout(timer));
 }
 
-async function resolveSafeHost(hostname, { allowPrivate = false } = {}) {
+// TUN proxy Fake-IP is allowed only for explicitly configured HTTPS hosts.
+function isProxyFakeIp(ip) { return net.isIP(ip) === 4 && /^198\.(18|19)\./.test(ip); }
+
+async function resolveSafeHost(hostname, { allowPrivate = false, allowProxyFakeIp = false } = {}) {
   const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (!h) throw new Error('主机名为空');
   if (!allowPrivate && (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local'))) {
@@ -130,7 +133,7 @@ async function resolveSafeHost(hostname, { allowPrivate = false } = {}) {
   if (!addresses.length) throw new Error('域名没有解析结果');
   if (!allowPrivate) {
     for (const { address } of addresses) {
-      if (isPrivateIp(address)) throw new Error('域名解析到内网/本机地址，已阻止');
+      if (isPrivateIp(address) && !(allowProxyFakeIp && isProxyFakeIp(address))) throw new Error('域名解析到内网/本机地址，已阻止');
     }
   }
   return addresses[0].address;
@@ -146,7 +149,11 @@ export async function validateFetchUrl(raw, { allowPrivate = false } = {}) {
   }
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('仅允许 http/https');
   if (url.username || url.password) throw new Error('URL 不能包含凭据');
-  const ip = await resolveSafeHost(url.hostname, { allowPrivate });
+  const proxyHosts = getConfig().security?.proxyFakeIpHosts;
+  const allowProxyFakeIp = url.protocol === 'https:' && (!url.port || url.port === '443')
+    && !net.isIP(url.hostname) && Array.isArray(proxyHosts)
+    && proxyHosts.some((host) => String(host).toLowerCase() === url.hostname.toLowerCase());
+  const ip = await resolveSafeHost(url.hostname, { allowPrivate, allowProxyFakeIp });
   return { url, ip };
 }
 
