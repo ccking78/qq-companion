@@ -11,6 +11,7 @@
 import { getConfig, storeConfigForChat, personaForChat, commandMuteTier } from './config.js';
 import { companionPolicy, withCompanionSendGuard } from './companion-policy.js';
 import { vendorOfConfig } from './model-prices.js';
+import { CompanionDialogue, chatActiveTtlMs } from './companion-dialogue.js';
 import { randInt } from './util.js';
 import { buildSystemPrompt, buildUserPrompt, resolveContextTier } from './prompt.js';
 import { chatCompletion, chatCompletionWithRetry, addUsage, isRetryableError } from './llm.js';
@@ -59,6 +60,7 @@ export class Orchestrator {
     // 自判"是否仍在话题上"，偏离/结束则 finish("话题结束") 退出活跃期。
     // 到期自动退出兜底（LLM 忘了判断也不会永远活跃）。
     this.activeTopics = new Map();
+    this.dialogue = new CompanionDialogue();
     // ── 提示词锚点（前缀缓存深化，2026-09-25）──
     // chatKey -> { readIds, readCount, memberIds }：上一轮发给模型的
     // 【记忆】+【已读信息】前缀状态。下一轮 buildUserPrompt 据此判断能否
@@ -177,7 +179,7 @@ export class Orchestrator {
     if (!String(cfg.api.model || '').trim()) return;
     // 活跃期内的群：必响应，视作触发（与旧版"跳过判定"语义一致）
     const active = this.#activeState(chatKey);
-    if (!active) {
+    if (!active && !this.#dialogueFollowup(chatKey, entry ? [entry] : (this.store.peekUnread(chatKey, 1) || []))) {
       const tierResult = resolveContextTier({
         triggerEntries: entry ? [entry] : (this.store.peekUnread(chatKey, 1) || []),
         selfNickname: cfg.persona?.selfNickname || this.onebot.selfNickname || '',
@@ -282,10 +284,17 @@ export class Orchestrator {
     this.wakeTimers.set(chatKey, timer);
   }
 
-  /**
-   * 活跃模式：取某个会话的活跃期状态；到期/开关关闭时清理并返回 null。
-   * 返回 { topic, until } 或 null。
-   */
+  /** Recently addressed speakers can continue without repeating the bot name. */
+  #dialogueFollowup(chatKey, entries) {
+    const cfg = getConfig(), id = String(chatKey).split(':')[1];
+    if (cfg.companion?.enabled !== true || cfg.chatActive?.enabled !== true
+      || !String(chatKey).startsWith('group:') || commandMuteTier(chatKey) !== null
+      || !(cfg.allow?.groups || []).map(String).includes(id)
+      || (cfg.deny?.groups || []).map(String).includes(id)) return false;
+    return this.dialogue.matches(chatKey, entries);
+  }
+
+  /** Expired or disabled group-wide topics do not override normal routing. */
   #activeState(chatKey) {
     const cfg = getConfig();
     if (cfg.chatActive?.enabled !== true) {
@@ -464,7 +473,7 @@ export class Orchestrator {
             isPrivate: String(chatKey).startsWith('private:'),
             roll: null
           });
-          if (r.shouldRespond) { batchFloorTs = m.ts; hasTrigger = true; break; }   // 最早的触发消息定边界
+          if (r.shouldRespond || this.#dialogueFollowup(chatKey, [m])) { batchFloorTs = m.ts; hasTrigger = true; break; }   // 最早的触发消息定边界
         }
       } else {
         // 活跃期：必响应，边界 = 最早的未读
@@ -539,7 +548,10 @@ export class Orchestrator {
     // 活跃期覆盖：必响应，读取条数与其余档位一致（统一 historyCount），
     // reason 标注活跃来源，会话页可解释"为什么 1 档设置却响应了"。
     const activeState = this.#activeState(chatKey);
-    const effectiveTier = activeState
+    const dialogueFollowup = !proactive && this.#dialogueFollowup(chatKey, triggerEntries);
+    const effectiveTier = dialogueFollowup
+      ? { tier: 2, count: Math.max(0, Number(storeConfigForChat(chatKey).historyCount) || 24), reason: '同一群友续聊', shouldRespond: true }
+      : activeState
       ? { tier: 3, count: Math.max(0, Number(storeConfigForChat(chatKey).historyCount) || 80), reason: `活跃期（话题：${activeState.topic}）`, shouldRespond: true }
       : tierResult;
 
@@ -601,7 +613,7 @@ export class Orchestrator {
     try {
       for (let attempt = 1; attempt <= MAX_SESSION_ATTEMPTS; attempt++) {
         try {
-          await this.#runAgent(session, { kind, chatId, chatKey, triggerEntries, proactive, seq, contextLimit: effectiveTier.count, tierInfo: effectiveTier, activeTopic: activeState ? activeState.topic : null });
+          await this.#runAgent(session, { kind, chatId, chatKey, triggerEntries, proactive, seq, contextLimit: effectiveTier.count, tierInfo: effectiveTier, activeTopic: !dialogueFollowup && activeState ? activeState.topic : null });
           lastError = null;
           break;
         } catch (error) {
@@ -643,6 +655,11 @@ export class Orchestrator {
         }
       }
     } finally {
+      const cfgDialogue = getConfig();
+      if (!proactive && cfgDialogue.companion?.enabled === true && cfgDialogue.chatActive?.enabled === true
+        && String(chatKey).startsWith('group:') && session.sent.some(s => !s.to || s.to === chatKey)) {
+        this.dialogue.remember(chatKey, triggerEntries, cfgDialogue.chatActive);
+      }
       this.activeRuns.delete(chatKey);
       this.runningChats.delete(chatKey);
       this.emit('chat-update', chatKey);
@@ -846,6 +863,7 @@ export class Orchestrator {
       proactive,
       contextLimit,
       tierInfo,
+      dialogueFollowup: this.#dialogueFollowup(chatKey, triggerEntries),
       skillContext,
       // 活跃模式：注入当前话题锚点（buildUserPrompt 据此渲染【活跃模式】段）
       activeTopic,
@@ -1231,7 +1249,7 @@ export class Orchestrator {
             const reason = String(session.finishReason ?? '');
             const st = this.#activeState(chatKey);
             if (enabled && topic && eligibleTier) {
-              const ttlMs = Math.max(60000, Number(cfgA.chatActive?.ttlMinutes) || 30) * 60000;
+              const ttlMs = chatActiveTtlMs(cfgA.chatActive);
               this.activeTopics.set(chatKey, { topic: topic.slice(0, 60), until: Date.now() + ttlMs });
               console.log(`[orchestrator] ${chatKey} 进入活跃期（话题：${topic.slice(0, 60)}，${Math.round(ttlMs / 60000)} 分钟）`);
             } else if (st && /话题(结束|终止|偏离)/.test(reason)) {
@@ -1239,7 +1257,7 @@ export class Orchestrator {
               console.log(`[orchestrator] ${chatKey} 活跃期结束（模型判断话题结束）`);
             } else if (st && !topic) {
               // 活跃期内的普通 finish：话题仍在，刷新到期
-              const ttlMs = Math.max(60000, Number(cfgA.chatActive?.ttlMinutes) || 30) * 60000;
+              const ttlMs = chatActiveTtlMs(cfgA.chatActive);
               this.activeTopics.set(chatKey, { ...st, until: Date.now() + ttlMs });
             }
           }
@@ -1940,6 +1958,7 @@ export class Orchestrator {
     this.pendingWake.delete(chatKey);
     this.verifiedWakes.delete(chatKey);
     this.activeTopics.delete(chatKey);
+    this.dialogue.clear(chatKey);
     this.promptAnchors.delete(chatKey);
   }
 
