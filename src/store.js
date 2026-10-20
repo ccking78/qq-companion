@@ -351,6 +351,25 @@ export class ChatStore {
     return [...map.values()].sort((a, b) => b.lastTs - a.lastTs).slice(0, Math.max(1, limit));
   }
 
+  pruneBefore(cutoff) {
+    let count = 0;
+    for (const key of this.listChats()) {
+      const st = this.#state(key), next = st.messages.filter(m => Number(m.ts) >= cutoff);
+      count += st.messages.length - next.length;
+      if (next.length !== st.messages.length) { st.messages = next; saveChat(st); }
+    }
+    return count;
+  }
+  purgeMember(chatKey, userId, before = Date.now()) {
+    const st = this.#state(chatKey);
+    const drop = m => Number(m.ts) <= before && (m.self || String(m.senderId) === String(userId));
+    const gone = st.messages.filter(drop);
+    st.messages = st.messages.filter(m => !drop(m));
+    for (const m of st.messages) if (m.reply && Number(m.ts) <= before) m.reply = null;
+    saveChat(st);
+    return { count: gone.length, messageIds: gone.map(m => m.mid).filter(m => m != null) };
+  }
+
   #trim(st) {
     if (this.maxPerChat > 0 && st.messages.length > this.maxPerChat) {
       st.messages.splice(0, st.messages.length - this.maxPerChat);

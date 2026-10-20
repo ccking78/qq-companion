@@ -59,6 +59,23 @@ export class StickerManager {
     this.healLocalPaths();
   }
 
+  saveProvenance(entry) {
+    const saved = this.entries.find(e => e.id === entry.id);
+    if (saved) { saved.sourceChat = entry.sourceChat; saved.sourceUserId = entry.sourceUserId; saveStickerStore(this.entries); }
+  }
+
+  purgeMessages(messageIds, chatKey, userId) {
+    const ids = new Set(messageIds.map(mid => 'collected_' + mid));
+    const gone = this.entries.filter(e => ids.has(e.id) || (e.sourceChat === chatKey && String(e.sourceUserId) === String(userId)));
+    this.entries = this.entries.filter(e => !gone.includes(e));
+    for (const e of gone) {
+      const file = localStickerPath(e.localFile || e.url);
+      if (file && !this.entries.some(x => localStickerPath(x.localFile || x.url) === file)) fs.rmSync(file, { force: true });
+    }
+    saveStickerStore(this.entries);
+    return gone.length;
+  }
+
   /**
    * 搬家自愈：条目里的旧绝对路径若文件已在受控目录中（按文件名匹配），重写 url。
    * 构造时跑一次（幂等）——部署换目录后第一次启动即可复活全部本地收藏。
@@ -210,7 +227,7 @@ export class StickerManager {
    * → 备注回写 → 定可发地址。QQ 入库失败不阻断本地收藏，但会在返回里如实
    * 标注（qqCollectError）。
    */
-  async collect(messageId, { url, note = '', file = '' } = {}) {
+  async collect(messageId, { url, note = '', file = '', sourceChat = '', sourceUserId = '' } = {}) {
     if (!getConfig().sticker?.collectEnabled) throw new Error('收藏表情功能未开启');
     // 限频
     const now = Date.now();

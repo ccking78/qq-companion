@@ -414,8 +414,12 @@ function registerAllTools() {
         const saved = await ctx.stickers.collect(args.messageId, {
           url: imageMedia.url || '',
           file: imageMedia.file || '',
-          note: String(args.note ?? '')
+          note: String(args.note ?? ''),
+          sourceChat: ctx.chatKey, sourceUserId: String(entry.senderId || '')
         });
+        saved.sourceChat = ctx.chatKey;
+        saved.sourceUserId = String(entry.senderId || '');
+        ctx.stickers.saveProvenance(saved);
         return ok({
           collected: true,
           id: saved.id,
@@ -666,6 +670,9 @@ function registerAllTools() {
       if (!/^\d{1,15}$/.test(userId)) {
         return err(`userId 必须是数字 QQ 号（收到：${JSON.stringify(args.userId)}）。先用 get_active_members 查准确 QQ 号再记。`);
       }
+      if (getConfig().dataManagement?.enabled && ctx.memory.canRemember && !ctx.memory.canRemember(ctx.chatKey, userId)) {
+        return err('此人的旧资料已删除；等对方重新发言后才能形成新印象。');
+      }
       const entry = ctx.memory.append(ctx.chatKey, 'memberImpression', String(args.content ?? ''), {
         userId,
         target: String(args.target ?? '').trim()
@@ -713,6 +720,7 @@ function registerAllTools() {
       required: ['category']
     },
     async execute(ctx, args) {
+      if (getConfig().dataManagement?.enabled) return err('管理模式下请用 /记忆 删除 管理自己的记忆；模型不能执行批量删除。');
       const removed = ctx.memory.remove(ctx.chatKey, 'memberImpression', {
         userId: String(args.userId ?? '').trim(),
         target: String(args.target ?? '').trim(),

@@ -26,6 +26,7 @@ import { loadPlugins, watchPlugins } from './plugin-loader.js';
 import { skillManager } from './skills/manager.js';
 import { extractCandidateUrls, dispatchMediaLinks } from './media-links.js';
 import { createRoutes } from './routes.js';
+import { DataManagement } from './data-management.js';
 import * as instanceLockModule from './instance-lock.js';
 import { logger } from './logger.js';
 import { startCommunitySync, isGloballyBlocked, FIXED_PRICE_FEED_URL } from './community.js';
@@ -641,12 +642,17 @@ export function createApp({ log = console.log } = {}) {
   const stickers = new StickerManager(onebot);
   const sender =   new SendQueue({
     onebot, store,
-    onSent: ({ chatKey, text }) => log(`[发送 -> ${chatKey}] ${String(text).slice(0, 60)}`),
+    onSent: ({ chatKey }) => log(`[发送 -> ${chatKey}] 已发送`),
     log
   });
   const reminders = new ReminderStore();
   const videoReader = new VideoReader(onebot);
   const orchestrator = new Orchestrator({ store, memory, stickers, sender, sessions, onebot, emit, reminders, videoReader });
+
+  const dataManagement = new DataManagement({ dataDir: DATA_DIR, getConfig, updateConfig,
+    store, memory, sessions, stickers, orchestrator, sender, emit, logger });
+  memory.canRemember = (key, uid) => !dataManagement.state.deletions.some(d => d.chatKey === key && d.userId === String(uid))
+    || store.recent(key, { limit: 10000 }).some(m => String(m.senderId) === String(uid) && dataManagement.accepts(key, uid, m.ts));
 
   // 远程价格表固定为官网公开地址；不从用户配置读取，避免被页面/配置篡改。
   initPriceFeed(FIXED_PRICE_FEED_URL);
@@ -830,6 +836,8 @@ export function createApp({ log = console.log } = {}) {
     const senderId = String(event.sender?.user_id ?? event.user_id ?? '');
     const senderName = String(event.sender?.card || event.sender?.nickname || senderId || '');
 
+    if (await dataManagement.handleCommand({ chatKey: kind + ':' + id, senderId, senderName, event })) return;
+
     // 屏蔽名单：被屏蔽群员的消息直接丢弃 —— 不存档、不触发会话、不进提示词背景。
     // 放在最前面：连合并转发展开这种网络请求都不值得为它做。
     // 两道屏蔽：全局（所有群+私聊）优先，其次按群。
@@ -899,6 +907,8 @@ export function createApp({ log = console.log } = {}) {
       maybeTriggerCommandMute(id, text, event, atMe);
     }
 
+    const eventTs = event.time ? Math.round(Number(event.time) * 1000) : Date.now();
+    if (!dataManagement.accepts(kind + ':' + id, senderId, eventTs)) return;
     const entry = store.appendIncoming(`${kind}:${id}`, {
       mid: event.message_id,
       ts: event.time ? Math.round(Number(event.time) * 1000) : Date.now(),
@@ -1289,7 +1299,7 @@ export function createApp({ log = console.log } = {}) {
   // 声明式路由表（src/routes.js）：把所有依赖一次性注入。
   // 路由 handler 通过闭包取用这些依赖，handleHttp 只负责匹配分发。
   const apiRoutes = createRoutes({
-    store, memory, sessions, onebot, orchestrator,
+    store, memory, sessions, onebot, orchestrator, dataManagement,
     emit, log,
     localVersion, compareSemver, UPDATE_INFO_URL,
     sanitizeConfig, keyEndpointAllowed, sanitizeProvider,
@@ -1469,6 +1479,7 @@ export function createApp({ log = console.log } = {}) {
   }
 
   async function start() {
+    dataManagement.start();
     // ── 启动顺序（2026-09-18 按耗时画像重排）────────────────────────────
     // 旧顺序的瓶颈：HTTP → 遥测 → Skill加载(串行import) → SnowLuma启动(最长20s等端口)
     //              → OneBot连接 → 就绪日志。Skill 与 SnowLuma 互不依赖却串行，
@@ -1635,6 +1646,7 @@ export function createApp({ log = console.log } = {}) {
   }
 
   async function stop() {
+    dataManagement.stop();
     // 先停掉热重载 watcher：否则 stop() 之后文件变动仍会触发重载 + 广播
     try { pluginWatcher?.close?.(); } catch { /* ignore */ }
     pluginWatcher = null;
@@ -1664,7 +1676,7 @@ export function createApp({ log = console.log } = {}) {
     releaseInstanceLock();
   }
 
-  return { server, onebot, store, memory, stickers, sender, sessions, orchestrator, start, stop, emit, getConfig, updateConfig, launchSnowluma, stopSnowluma, snowlumaStatus, launchPortableQQ, stopPortableQQ, qqPortableStatus, reloadSkills };
+  return { server, onebot, store, memory, stickers, sender, sessions, orchestrator, dataManagement, start, stop, emit, getConfig, updateConfig, launchSnowluma, stopSnowluma, snowlumaStatus, launchPortableQQ, stopPortableQQ, qqPortableStatus, reloadSkills };
 }
 
 /**

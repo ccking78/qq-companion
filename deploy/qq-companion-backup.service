@@ -1,0 +1,12 @@
+[Unit]
+Description=Encrypted QQ companion backups and deletion propagation
+After=docker.service qq-companion.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/qq-companion/deploy/backup-worker.py
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=20%
+MemoryHigh=128M
+MemoryMax=192M
+TimeoutStartSec=35min

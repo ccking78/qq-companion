@@ -438,6 +438,30 @@ export class SessionRegistry {
     return removed;
   }
 
+  flushCurrent() { for (const session of this.current.values()) this.#persist(session); }
+  pruneBefore(cutoff) {
+    let count = 0;
+    for (const e of [...this.index]) {
+      if (this.current.has(e.id)) continue;
+      if (Number(e.endedAt || e.startedAt) < cutoff) {
+        fs.rmSync(sessionFile(e.id), { force: true });
+        this.index = this.index.filter(item => item.id !== e.id);
+        count++;
+      }
+    }
+    if (count) this.flushIndexCache();
+    return count;
+  }
+  removeChat(chatKey) {
+    for (const s of this.current.values()) if (s.chatKey === chatKey && s.status === 'running') throw new Error('Chat is running');
+    for (const e of [...this.index]) if (e.chatKey === chatKey) {
+      fs.rmSync(sessionFile(e.id), { force: true });
+      this.current.delete(e.id);
+      this.index = this.index.filter(item => item.id !== e.id);
+    }
+    this.flushIndexCache();
+  }
+
   listSummaries(limit = 100) {
     return this.index.slice(0, limit);
   }

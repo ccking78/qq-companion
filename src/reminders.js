@@ -80,6 +80,11 @@ export class ReminderStore {
     return false;
   }
 
+  removeChat(chatKey) {
+    this.reminders = this.reminders.filter(r => r.chatKey !== chatKey);
+    save(this.reminders);
+  }
+
   /** 清理已触发很久的旧提醒（保留最近 200 条已触发的，防文件无限增长）。 */
   prune() {
     const fired = this.reminders.filter((r) => r.fired).sort((a, b) => (b.firedAt || 0) - (a.firedAt || 0));

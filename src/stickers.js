@@ -25,6 +25,8 @@ export function normalizeStickerEntry(raw) {
     emojiId: String(entry.emojiId || '').trim(),
     // 消息里的协议端缓存文件 id：转存失败后的重试线索（get_image 认它）。
     qqFile: String(entry.qqFile || '').trim(),
+    sourceChat: String(entry.sourceChat || ''),
+    sourceUserId: String(entry.sourceUserId || ''),
     // 本地转存产物（file:///）。搬家自愈后由 healLocalPaths 重写。
     localFile: String(entry.localFile || '').trim(),
     // 本地转存失败标记：提示这条目当前靠 url 存活（QQ 图床 rkey ~1h，僵尸预警）。

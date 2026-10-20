@@ -40,7 +40,7 @@ import { detectDialect as detectThinkingDialect } from './thinking.js';
  */
 export function createRoutes(deps) {
   const {
-    store, memory, sessions, onebot, orchestrator,
+    store, memory, sessions, onebot, orchestrator, dataManagement,
     emit, log,
     // app.js 内部的过程/状态
     localVersion, compareSemver, UPDATE_INFO_URL,
@@ -1213,6 +1213,14 @@ export function createRoutes(deps) {
       }
     },
 
+    {
+      method: 'GET', pattern: '/api/data-management/status',
+      handler: async ({ res, json }) => json(res, 200, dataManagement.status())
+    },
+    {
+      method: 'POST', pattern: '/api/data-management/snapshot',
+      handler: async ({ res, json }) => json(res, 200, dataManagement.snapshot(process.env.QQ_AGENT_BACKUP_STAGING_DIR))
+    },
     // ── 记忆 ─────────────────────────────────────────────────────────
     {
       method: 'GET', pattern: '/api/memory-files',

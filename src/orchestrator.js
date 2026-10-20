@@ -1895,6 +1895,20 @@ export class Orchestrator {
     return { ok: false, reason: '该会话不在运行/等待中，无法中止' };
   }
 
+  forgetChat(chatKey) {
+    if (this.runningChats.has(chatKey) || this.consolidating.has(chatKey)) throw new Error('Chat is busy');
+    const waiting = this.pendingSessions.get(chatKey);
+    if (waiting) this.abortSession(waiting);
+    for (const timers of [this.wakeTimers, this.unreadFallbackTimers]) {
+      if (timers.has(chatKey)) clearTimeout(timers.get(chatKey));
+      timers.delete(chatKey);
+    }
+    this.pendingWake.delete(chatKey);
+    this.verifiedWakes.delete(chatKey);
+    this.activeTopics.delete(chatKey);
+    this.promptAnchors.delete(chatKey);
+  }
+
   async abortAll() {
     this.aborted = true;
     for (const timer of this.wakeTimers.values()) clearTimeout(timer);

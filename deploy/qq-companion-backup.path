@@ -1,0 +1,7 @@
+[Unit]
+Description=Start backup deletion propagation when lifecycle state changes
+[Path]
+PathChanged=/opt/qq-companion/private/data/data-management.json
+Unit=qq-companion-backup.service
+[Install]
+WantedBy=multi-user.target

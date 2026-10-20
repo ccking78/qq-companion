@@ -359,6 +359,11 @@ export class MemoryStore {
     };
   }
 
+  removeMemberBackup(chatKey, userId) {
+    fs.rmSync(path.join(MEMORY_DIR, 'backups', chatDirName(chatKey), memberFileName(userId)), { force: true });
+    fs.rmSync(path.join(MEMORY_DIR, 'backups', chatDirName(chatKey) + '.json'), { force: true });
+  }
+
   /** 删除某成员的印象文件。 */
   removeMember(chatKey, userId) {
     const uid = String(userId ?? '').trim();
@@ -387,6 +392,8 @@ export class MemoryStore {
     } catch { /* 目录不存在 = 没有记忆可删 */ }
     // 旧版单文件（迁移前的形态）
     try { fs.rmSync(legacyFile(chatKey), { force: true }); removed = true; } catch { /* ignore */ }
+    fs.rmSync(path.join(MEMORY_DIR, 'backups', chatDirName(chatKey)), { recursive: true, force: true });
+    fs.rmSync(path.join(MEMORY_DIR, 'backups', chatDirName(chatKey) + '.json'), { force: true });
     // 内存缓存同步清掉，否则同进程内 members() 还能读到旧数据
     this.#ensureChat(chatKey).clear();
     return removed;

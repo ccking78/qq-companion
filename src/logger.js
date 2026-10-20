@@ -146,6 +146,15 @@ class Logger {
     this.#flushDisk();
   }
 
+  clear() {
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = null; this.pendingDisk = ''; this.diskBatchBytes = 0; this.memory = [];
+    const dir = logsDir();
+    if (fs.existsSync(dir)) for (const file of fs.readdirSync(dir)) {
+      if (/^qq-agent-\d{4}-\d{2}-\d{2}\.log$/.test(file)) fs.rmSync(path.join(dir, file), { force: true });
+    }
+  }
+
   debug(module, ...args) { this.#write('debug', module, args); }
   info(module, ...args) { this.#write('info', module, args); }
   warn(module, ...args) { this.#write('warn', module, args); }
