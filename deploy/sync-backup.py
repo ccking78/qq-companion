@@ -8,6 +8,9 @@ import re
 import subprocess
 import shutil
 import sys
+
+# A pythonw parent does not hide consoles created by its SSH/restic children.
+CHILD_OPTIONS = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
 def parse_time(value):
     # Go emits nanoseconds; Python 3.10 accepts at most microseconds.
     return dt.datetime.fromisoformat(re.sub(r'(\.\d{6})\d+', r'\1', value).replace('Z', '+00:00'))
@@ -46,15 +49,15 @@ def expire_local(cfg, repo):
     env = dict(os.environ, RESTIC_REPOSITORY=str(repo), RESTIC_PASSWORD_FILE=cfg['passwordFile'],
                RESTIC_CACHE_DIR=str(repo.parent / 'restic-cache'), GOMAXPROCS='1', GOMEMLIMIT='96MiB')
     snapshots = subprocess.run([cfg['restic'], 'snapshots', '--json'], env=env,
-                               capture_output=True, check=True, timeout=300)
+                               capture_output=True, check=True, timeout=300, **CHILD_OPTIONS)
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)
     retired = [s['id'] for s in json.loads(snapshots.stdout)
                if parse_time(s['time']) < cutoff]
     for snapshot in retired:
-        subprocess.run([cfg['restic'], 'forget', snapshot], env=env, capture_output=True, check=True, timeout=300)
+        subprocess.run([cfg['restic'], 'forget', snapshot], env=env, capture_output=True, check=True, timeout=300, **CHILD_OPTIONS)
     if retired:
         subprocess.run([cfg['restic'], 'prune', '--max-unused', '0'], env=env,
-                       capture_output=True, check=True, timeout=1800)
+                       capture_output=True, check=True, timeout=1800, **CHILD_OPTIONS)
         cache = repo.parent / 'restic-cache'
         if cache.exists():
             if cache.is_symlink() or cache.resolve().parent != repo.parent:
@@ -76,7 +79,7 @@ def sync(config_path):
             '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
             '-o', 'UserKnownHostsFile=' + cfg['knownHosts'], '-o', 'GlobalKnownHostsFile=none',
             '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', cfg['user'] + '@' + cfg['host']]
-    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **CHILD_OPTIONS)
     try:
         manifest = line(p.stdout)
         if manifest.get('ok') is not True:
@@ -135,7 +138,7 @@ def sync(config_path):
             raise RuntimeError('Deletion generation changed; retry sync')
         env = dict(os.environ, RESTIC_REPOSITORY=str(repo), RESTIC_PASSWORD_FILE=cfg['passwordFile'],
                    RESTIC_CACHE_DIR=str(repo.parent / 'restic-cache'), GOMAXPROCS='1')
-        check = subprocess.run([cfg['restic'], 'check'], env=env, capture_output=True, timeout=300)
+        check = subprocess.run([cfg['restic'], 'check'], env=env, capture_output=True, timeout=300, **CHILD_OPTIONS)
         if check.returncode:
             raise RuntimeError('Local repository verification failed')
         # Record deletion ledger separately; restores must never replace it with an old snapshot.
