@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, getConfig, updateConfig } from './config.js';
+import { loadPersonaGrowth, evolvePersona, formatPersonaGrowth } from './persona-growth.js';
 
 const MEMORY_DIR = path.join(DATA_DIR, 'memory');
 
@@ -79,6 +80,10 @@ export class MemoryStore {
     this.cache = new Map(); // chatKey -> Map(userId|_n_xx, member)
   }
 
+  getPersonaGrowth(chatKey) { return loadPersonaGrowth(DATA_DIR, chatKey); }
+  evolvePersona(chatKey, args, sources, now) { return evolvePersona(DATA_DIR, chatKey, args, sources, now); }
+  formatPersonaForPrompt(chatKey) { return formatPersonaGrowth(DATA_DIR, chatKey); }
+
   /** 扫描所有有记忆的会话（文件夹或旧版单文件）。 */
   listChats() {
     const out = new Set();
@@ -139,7 +144,7 @@ export class MemoryStore {
       const map = new Map();
       try {
         for (const f of fs.readdirSync(chatDir(chatKey))) {
-          if (!f.endsWith('.json') || f === '_meta.json') continue;
+          if (!f.endsWith('.json') || f === '_meta.json' || f === '_persona.json') continue;
           const raw = readJson(path.join(chatDir(chatKey), f), null);
           if (!raw) continue;
           const key = raw.userId ? String(raw.userId) : `_n_${f}`;

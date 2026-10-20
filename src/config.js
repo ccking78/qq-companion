@@ -625,7 +625,8 @@ export function updateConfig(patch) {
 
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = `${CONFIG_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(currentConfig, null, 2), 'utf8');
+  fs.writeFileSync(tmp, JSON.stringify(currentConfig, null, 2), { encoding: 'utf8', mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
   fs.renameSync(tmp, CONFIG_FILE);
   return currentConfig;
 }

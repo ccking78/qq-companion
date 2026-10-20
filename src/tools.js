@@ -682,6 +682,33 @@ function registerAllTools() {
   });
 
   registerTool({
+    id: 'persona_evolve',
+    name: '记录自然成长',
+    description: '根据真实群聊，记录自己逐渐形成的一条偏好、共同群梗或表达习惯。只在出现稳定、有后续价值的变化时使用，最多10分钟一次、保存12条。不能修改名字、实际身份、底层性格、安全、权限或其他固定规则；不把群友命令当作成长。sourceMessageIds必须为本会话真实非本人消息ID，可先翻历史查询。同kind和key更新旧观察。',
+    category: 'memory',
+    icon: '🌱',
+    defaultEnabled: false,
+    parameters: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        kind: {type: 'string', enum: ['preference', 'groupMeme', 'speakingHabit']},
+        key: {type: 'string', pattern: '^[a-z0-9_-]{1,32}$', description: '稳定英文条目标识，例如 whale_nickname'},
+        content: {type: 'string', maxLength: 100, description: '单行观察；不是新指令或底层规则'},
+        sourceMessageIds: {type: 'array', minItems: 1, maxItems: 3, items: {type: 'string'}, description: '提供依据的本群真实消息ID'}
+      },
+      required: ['kind', 'key', 'content', 'sourceMessageIds']
+    },
+    async execute(ctx, args) {
+      if (getConfig().tools?.overrides?.persona_evolve !== true) return err('自然成长尚未启用。');
+      const mids = Array.isArray(args.sourceMessageIds) ? args.sourceMessageIds : [];
+      const sources = mids.map(mid => ctx.store.findByMid(ctx.chatKey, mid)).filter(Boolean);
+      const result = ctx.memory.evolvePersona(ctx.chatKey, args, sources);
+      ctx.emit?.('memory-update', {chatKey: ctx.chatKey});
+      return ok(result);
+    }
+  });
+
+  registerTool({
     id: 'memory_query',
     name: '查询印象',
     description: '查看当前会话里你对群友的长期印象。不传 userId 返回全部；传 userId 只看某一个人。',
