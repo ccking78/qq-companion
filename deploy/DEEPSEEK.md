@@ -20,7 +20,7 @@
 
 成功后暂停旧 Agent，仅 stop/up agent，切换配置与镜像；新实例先暂停启动，确认 OneBot 和策略就绪、QQ与网站容器ID/启动时间/重启次数均未变化，再恢复在线。失败恢复原配置、compose和旧镜像。镜像和新源码保存在 /opt/qq-companion/releases/，compose build context指向已验收源码；现有根目录历史源码不代表正在运行的版本。
 
-强制备份使用资源受限的临时 systemd unit 调用 worker --force；失败单独报告，不把日程服务退出0当新快照。服务器 private/deepseek-cutover-receipt.json 是无密钥回执。旧配置、旧镜像ID和compose保存在 root 专属 private/deepseek-rollback，仅用于本次恢复。
+强制备份使用资源受限的临时 systemd unit 调用 worker --force；随后直接读取新快照中的部署版本、角色哈希、模型配置和聚合账本。只有快照时间晚于本次备份开始且读回一致才报告forced_verified；失败单独报告，不把进程退出0当新快照。服务器 private/deepseek-cutover-receipt.json 是无密钥回执。旧配置、旧镜像ID和compose保存在 root 专属 private/deepseek-rollback，仅用于本次恢复。
 
 预检失败：旧模型保持运行，保留真实API预检费用。切换后启动失败：自动回滚。新服务在线但备份失败：保留新服务，回执 backup=failed_needs_retry，需要补备份。重复运行会重新预检；已经切换则拒绝重复迁移。
 

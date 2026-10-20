@@ -2,6 +2,8 @@
 import argparse
 import fcntl
 import getpass
+import hashlib
+import datetime as dt
 import io
 import json
 import os
@@ -128,6 +130,32 @@ def resources():
     mem = dict(line.split(':',1) for line in Path('/proc/meminfo').read_text().splitlines())
     if int(mem['MemAvailable'].split()[0]) < 300*1024: raise RuntimeError('need_300MiB_available_memory')
 
+def verify_new_backup(revision, role_sha, since):
+    private=ROOT/'private'
+    env=dict(os.environ,RESTIC_REPOSITORY=str(private/'backup-repo'),
+        RESTIC_PASSWORD_FILE=str(private/'backup-password'),GOMAXPROCS='1',GOMEMLIMIT='96MiB',
+        RESTIC_CACHE_DIR=str(private/'backup-control/cache'))
+    def restic(*args): return run(['/usr/local/bin/restic',*args],env=env,timeout=180)
+    def timestamp(value):
+        return dt.datetime.fromisoformat(re.sub(r'(\.\d{6})\d+',r'\1',value).replace('Z','+00:00'))
+    snapshots=json.loads(restic('snapshots','--json'))
+    recent=[x for x in snapshots if x.get('hostname')=='qq-companion' and timestamp(x['time'])>=since]
+    if not recent: raise RuntimeError('new_backup_snapshot_missing')
+    latest=max(recent,key=lambda x:timestamp(x['time']))
+    if len(latest.get('paths',[]))!=1:raise RuntimeError('unexpected_backup_paths')
+    base=latest['paths'][0].rstrip('/')
+    def dump(name):return json.loads(restic('dump',latest['id'],base+'/'+name))
+    marker=dump('deepseek-deployment.json');config=dump('config.json');journal=dump('companion-policy.json')
+    role_hash=hashlib.sha256(config.get('persona',{}).get('roleText','').encode()).hexdigest()
+    if marker.get('revision')!=revision or marker.get('personaSha256')!=role_sha or role_hash!=role_sha:
+        raise RuntimeError('backup_deployment_marker_mismatch')
+    if config.get('api',{}).get('model')!='deepseek-flash' or config.get('api',{}).get('baseUrl')!='https://api.deepseek.com':
+        raise RuntimeError('backup_model_config_mismatch')
+    if journal.get('version')!=1 or not isinstance(journal.get('months'),dict):
+        raise RuntimeError('backup_policy_journal_missing')
+    return {'snapshotId':latest['id'],'time':latest['time'],'configVerified':True,
+        'personaVerified':True,'policyJournalVerified':True,'revisionVerified':True}
+
 def main(revision, source_dir=None, key_file=None):
     if os.geteuid() != 0 or not re.fullmatch('[0-9a-f]{40}', revision): raise RuntimeError('root_and_pinned_revision_required')
     lock = (ROOT / 'private/deepseek-cutover.lock').open('a')
@@ -205,7 +233,8 @@ def migrate(revision, source_dir=None, key_file=None):
             if not s.get('orchestrator',{}).get('running'): break
             time.sleep(1)
         # Stop only this agent, so no old process can overwrite the private config on shutdown.
-        compose('stop','agent'); swapped=True
+        swapped=True
+        compose('stop','agent')
         write(cfgfile,cfg,1000)
         write(enablefile,{**enabled,'enabled':False},1000)
         text=(source/'deploy/compose.yaml').read_text().replace('context: ..','context: '+str(source),1)
@@ -226,13 +255,19 @@ def migrate(revision, source_dir=None, key_file=None):
             'configMode':oct(cfgfile.stat().st_mode&0o777),'budget':final.get('companion'),
             'source':str(source),'backup':'pending'}
         write(ROOT/'private/deepseek-cutover-receipt.json',receipt)
-        print('5/5 强制创建新加密备份。',flush=True)
+        role_sha=hashlib.sha256(cfg['persona']['roleText'].encode()).hexdigest()
+        write(ROOT/'private/data/deepseek-deployment.json',{
+            'revision':revision,'personaSha256':role_sha,'model':'deepseek-flash',
+            'textVerified':True,'imageVerified':True,'toolRoundTripVerified':True},1000)
+        print('5/5 强制创建并读取校验新加密备份。',flush=True)
+        backup_started=dt.datetime.now(dt.timezone.utc)
         try:
             run(['systemd-run','--quiet','--wait','--collect','--unit=qq-deepseek-backup-'+revision[:12],
                 '-p','Nice=19','-p','IOSchedulingClass=idle','-p','CPUQuota=20%',
                 '-p','MemoryHigh=128M','-p','MemoryMax=192M',
                 '/usr/bin/python3',str(ROOT/'deploy/backup-worker.py'),'--force'],timeout=1800)
-            receipt['backup']='forced_success'
+            receipt['backupVerification']=verify_new_backup(revision,role_sha,backup_started)
+            receipt['backup']='forced_verified'
         except Exception:
             receipt['backup']='failed_needs_retry'
         write(ROOT/'private/deepseek-cutover-receipt.json',receipt)
