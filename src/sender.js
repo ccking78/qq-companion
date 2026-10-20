@@ -1,3 +1,4 @@
+import { checkCompanionSend } from './companion-policy.js';
 // 发送队列：所有对 QQ 的出站消息都经过这里。
 // - 每会话串行（sendChain），真人化间隔（随机区间 + 按字数附加）
 // - 分钟/小时限频（超限直接拒绝，工具会把错误告诉模型）
@@ -160,6 +161,7 @@ export class SendQueue {
       promises.push(chain(async () => {
         this.#checkRate(chatKey);
         if (gap > 0) await sleep(gap);
+        checkCompanionSend();
         // 发送去重：窗口期内 identical 文本跳过（防模型重复调用/超时重试造成的重复发言）
         if (this.#isDuplicate(chatKey, text)) {
           console.warn(`[sender] 跳过重复消息（${this.#dedupeWindow()}ms 内已发过相同内容）：${String(text).slice(0, 30)}`);
@@ -203,6 +205,7 @@ export class SendQueue {
     return chain(async () => {
       this.#checkRate(chatKey);
       await sleep(randInt(600, 1500)); // 发表情前真人式的短暂停顿
+      checkCompanionSend();
       // ── 发送回退链（修"表情包经常发送失败"）────────────────────────────
       // 表情库里的 url 有三种形态，稳定性天差地别：
       //   1. file:/// 本地转存（收藏功能写入，永久有效）—— 最优先
@@ -305,6 +308,7 @@ export class SendQueue {
       }
       this.#checkRate(chatKey);
       await sleep(randInt(500, 1300));   // 发图前真人式的短暂停顿
+      checkCompanionSend();
 
       let data;
       try {
@@ -362,6 +366,7 @@ export class SendQueue {
       }
       this.#checkRate(chatKey);
       await sleep(randInt(800, 1800));   // 视频/多图体积大，停顿比文字长一点
+      checkCompanionSend();
       const data = await this.onebot.sendSegments(kind, id, segs);
       this.#markSent(chatKey, `__media__${dedupeKey}`);   // 成功后才记账
       const ts = Date.now();
@@ -379,6 +384,7 @@ export class SendQueue {
       // 可以绕过 maxPerMinute/maxPerHour 刷屏
       this.#checkRate(chatKey);
       await sleep(randInt(300, 900));
+      checkCompanionSend();
       const data = await this.onebot.sendPoke(kind, id, targetUserId);
       const ts = Date.now();
       const target = kind === 'group' && targetUserId != null ? ` ${targetUserId}` : '对方';

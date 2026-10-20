@@ -1,3 +1,4 @@
+import { companionPolicy } from './companion-policy.js';
 // API 路由表：把 handleHttp 的巨型 if-else 链拆成声明式路由。
 //
 // 每个路由：{ method, pattern, handler }
@@ -130,6 +131,7 @@ export function createRoutes(deps) {
           cacheHitRate: cacheHitRate(usage),
           webSearchCount: usage.webSearchCount || 0,
           paused: orchestrator.paused,
+          companion: companionPolicy.summary(),
           pauseReason: orchestrator.pauseReason ?? null,
           dataDir: DATA_DIR
         });

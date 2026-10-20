@@ -1,3 +1,4 @@
+import { companionFetch } from './companion-policy.js';
 // 多提供商模型目录：从 DSH 的 settings.yaml 导入模型列表，统一成 OpenAI 兼容调用。
 // 说明：DSH 里 api: anthropic-messages 的提供商，本程序按 OpenAI 兼容模式调用
 // （A6API 这类中转站两种协议都支持；baseURL 缺 /v1 时自动补上）。
@@ -211,23 +212,22 @@ export async function testModelChat({ baseUrl, apiKey, model }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error('超时')), 20000);
   try {
-    const res = await fetch(`${base}/chat/completions`, {
+    const res = await companionFetch({ baseUrl: base, model }, {
+        model: String(model).trim(),
+        messages: [{ role: 'user', content: '请只回复两个字符：pong' }],
+        max_tokens: 16,
+        stream: false
+      }, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
         ...opencodeHeaders(base, model)
       },
-      body: JSON.stringify({
-        model: String(model).trim(),
-        messages: [{ role: 'user', content: '请只回复两个字符：pong' }],
-        max_tokens: 16,
-        stream: false
-      }),
       signal: controller.signal
     });
     const latencyMs = Date.now() - startedAt;
-    const body = await res.json().catch(() => ({}));
+    let body; try { body = JSON.parse(res.text || '{}'); } catch { body = {}; }
     if (!res.ok) {
       const errText = String(body?.error?.message ?? body?.message ?? '').slice(0, 200);
       return { ok: false, httpStatus: res.status, latencyMs, note: `HTTP ${res.status}${errText ? `：${errText}` : ''}` };

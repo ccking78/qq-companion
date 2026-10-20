@@ -46,8 +46,6 @@ services:
       QQ_AGENT_BIND_HOST: 0.0.0.0
       QQ_AGENT_PORT: "19310"
       QQ_AGENT_BACKUP_STAGING_DIR: /backup-staging
-    extra_hosts:
-      - "${COCKPIT_HOST:?set private Cockpit hostname}:${COCKPIT_IP:?set private Cockpit Tailscale address}"
     ports:
       - "127.0.0.1:19310:19310"
     volumes:

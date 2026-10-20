@@ -28,6 +28,7 @@ export const DEFAULT_CONFIG = {
   // Local evaluation profile: keep optional third-party services off.
   privacy: { communitySync: false, telemetry: false, remotePriceFeed: false },
   dataManagement: { enabled: false, adminQq: [], chatDays: 30, sessionDays: 7 },
+  companion: { enabled: false, stopYuan: 18 },
   // OpenAI 兼容 API（必填才能跑）
   api: {
     // 出厂留空：这是作者本机的网关地址，对其他人毫无意义，

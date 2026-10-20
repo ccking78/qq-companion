@@ -1,6 +1,7 @@
 // OpenAI 兼容 Chat Completions 客户端（非流式）。
 // 支持工具调用、usage 统计、可自选模型 —— 这是与 DSH 解耦后的"大脑"接口。
 import { getConfig } from './config.js';
+import { companionFetch } from './companion-policy.js';
 import { resolveModelPrice, priceAt } from './model-prices.js';
 import { skillManager } from './skills/manager.js';
 import {
@@ -164,6 +165,7 @@ function buildCandidateApis() {
  *   - 主动中止（abort）
  */
 export function isRetryableError(error) {
+  if (error?.code === 'COMPANION_POLICY') return false;
   const msg = String(error?.message ?? error ?? '');
 
   // 主动中止（用户/系统取消）：重试没有意义
@@ -229,6 +231,7 @@ export async function chatCompletionWithRetry(args, retries = 2) {
         r._usedApi = overrides ?? getConfig().api;
         return r;
       } catch (error) {
+        if (error?.code === 'COMPANION_POLICY') throw error;
         lastError = error;
         if (attempt >= retries || !isRetryableError(error)) break;   // 换下一个候选模型
         const wait = 1000 * Math.pow(2, attempt);   // 1s, 2s
@@ -370,14 +373,11 @@ export async function chatCompletion({ messages, tools = null, toolChoice = 'aut
 
   /** 发一次请求。返回 { ok, status, text, headers }，网络层错误直接抛。 */
   const post = async (body) => {
-    const res = await fetch(joinUrl(api.baseUrl, '/chat/completions'), {
+    return companionFetch(api, body, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...authHeaders(api.apiKey, api.baseUrl, api.model) },
-      body: JSON.stringify(body),
       signal: controller.signal
     });
-    const text = await res.text().catch(() => '');
-    return { ok: res.ok, status: res.status, text, contentType: res.headers.get('content-type') || '' };
   };
 
   const baseBody = buildBaseBody();
@@ -399,6 +399,7 @@ export async function chatCompletion({ messages, tools = null, toolChoice = 'aut
     // reason 会成为 error.cause —— 必须原样上抛（消息含"中止"），
     // isRetryableError 才能判为不可重试、会话才会立刻收尾而不是再打下一发。
     // 不能走下面的"AbortError → 模型请求超时"分支：那条文案会被当成可重试的超时。
+    if (error?.code === 'COMPANION_POLICY') throw error;
     if (signal?.aborted) throw signal.reason ?? new Error('aborted');
     if (error?.name === 'AbortError') throw new Error(`模型请求超时（${timeoutMs}ms）`);
     throw new Error(`模型请求失败：${error?.cause?.message ?? error?.message ?? error}`);
@@ -426,6 +427,7 @@ export async function chatCompletion({ messages, tools = null, toolChoice = 'aut
         if (poolAccountId) {
           reportPoolFeedback({ accountId: poolAccountId, ok: false, status: 0, error: String(error?.cause?.message ?? error?.message ?? error).slice(0, 300) });
         }
+        if (error?.code === 'COMPANION_POLICY') throw error;
         if (signal?.aborted) throw signal.reason ?? new Error('aborted');
         if (error?.name === 'AbortError') throw new Error(`模型请求超时（${timeoutMs}ms）`);
         throw new Error(`模型请求失败：${error?.cause?.message ?? error?.message ?? error}`);

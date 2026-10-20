@@ -1,0 +1,20 @@
+// Isolated live API check: no OneBot import, connection or outbound group message.
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { chatCompletion } from '../src/llm.js';
+import { getConfig, DATA_DIR } from '../src/config.js';
+import { companionPolicy } from '../src/companion-policy.js';
+const tools = [{ type: 'function', function: { name: 'deployment_probe', description: 'Return a local verification label; it sends no messages.', parameters: { type: 'object', properties: { label: { type: 'string', enum: ['ok'] } }, required: ['label'], additionalProperties: false } } }];
+const messages = [{ role: 'user', content: '调用deployment_probe，label填ok。' }];
+const first = await chatCompletion({ messages, tools, toolChoice: { type: 'function', function: { name: 'deployment_probe' } }, maxTokens: 128 });
+const call = first.message?.tool_calls?.[0];
+assert.equal(call?.function?.name, 'deployment_probe');
+assert.equal(JSON.parse(call.function.arguments).label, 'ok');
+messages.push(first.message, { role: 'tool', tool_call_id: call.id, content: '{"ok":true}' }, { role: 'user', content: '验证完成，请只回复“通过”。' });
+const second = await chatCompletion({ messages, tools, toolChoice: 'none', maxTokens: 64 });
+assert.match(second.message?.content || '', /通过/);
+const image = fs.readFileSync(DATA_DIR + '/probe.png').toString('base64');
+const third = await chatCompletion({ messages: [{ role: 'user', content: [{ type: 'text', text: '图片左右两半分别是什么颜色？只写两种颜色。' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,' + image } }] }], maxTokens: 64 });
+assert.match(third.message?.content || '', /红/); assert.match(third.message?.content || '', /蓝/);
+assert.ok(third.message.content.indexOf('红') < third.message.content.indexOf('蓝'));
+console.log(JSON.stringify({ ok: true, text: true, image: true, toolRoundTrip: true, officialModel: getConfig().api.model, budget: companionPolicy.summary() }));

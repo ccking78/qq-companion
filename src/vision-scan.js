@@ -1,3 +1,4 @@
+import { companionFetch } from './companion-policy.js';
 // 模型图片输入能力探测（vision scan）。
 // 做法：对目录里的每个模型发一条带 1×1 测试图的最小 chat 请求，看网关接不接受 image_url 内容。
 // 判定标准（业界通行做法）：OpenAI 兼容网关对纯文本模型通常会直接 4xx 拒绝图片内容，
@@ -54,10 +55,7 @@ export async function detectModelVision({ baseUrl, apiKey, model }, timeoutMs = 
 
   let res;
   try {
-    res = await fetch(joinUrl(baseUrl, '/chat/completions'), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...authHeaders(apiKey, baseUrl) },
-      body: JSON.stringify({
+    res = await companionFetch({ baseUrl, model }, {
         model,
         messages: [{
           role: 'user',
@@ -68,14 +66,16 @@ export async function detectModelVision({ baseUrl, apiKey, model }, timeoutMs = 
         }],
         max_tokens: 24,
         stream: false
-      }),
+      }, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...authHeaders(apiKey, baseUrl) },
       signal: AbortSignal.timeout(timeoutMs)
     });
   } catch (error) {
     return { ...base, note: error?.name === 'TimeoutError' ? '探测请求超时' : `网络错误：${error?.message ?? error}` };
   }
   const latencyMs = Date.now() - started;
-  const body = await res.json().catch(() => ({}));
+  let body; try { body = JSON.parse(res.text || '{}'); } catch { body = {}; }
   const errText = String(body?.error?.message ?? body?.message ?? body?.detail?.error?.message ?? '');
 
   if (res.ok && Array.isArray(body?.choices) && body.choices.length > 0) {

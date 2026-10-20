@@ -8,7 +8,8 @@
 //
 // 同一会话（群/私聊）同时最多一个运行；运行期间新消息只写 JSON（未读），不叠加触发。
 // 不同会话之间并行，受 maxConcurrentRuns 全局限流。
-import { getConfig, storeConfigForChat, personaForChat } from './config.js';
+import { getConfig, storeConfigForChat, personaForChat, commandMuteTier } from './config.js';
+import { companionPolicy, withCompanionSendGuard } from './companion-policy.js';
 import { vendorOfConfig } from './model-prices.js';
 import { randInt } from './util.js';
 import { buildSystemPrompt, buildUserPrompt, resolveContextTier } from './prompt.js';
@@ -347,8 +348,14 @@ export class Orchestrator {
 
   async wake(chatKey, { proactive = false, waitingSessionId = null, reuseSessionId = null } = {}) {
     if (this.aborted) { if (waitingSessionId) this.#finishWaiting(waitingSessionId, 'aborted'); return; }
-    if (this.paused && !proactive) { if (waitingSessionId) this.#finishWaiting(waitingSessionId, 'aborted'); return; }
+    if (this.paused) { if (waitingSessionId) this.#finishWaiting(waitingSessionId, 'aborted'); return; }
     if (this.runningChats.has(chatKey)) return;
+
+    if (proactive && !this.#proactiveCandidates(getConfig()).includes(chatKey)) return;
+    try { companionPolicy.assertBudget(); } catch (error) {
+      if (waitingSessionId) this.#finishWaiting(waitingSessionId, 'aborted', error.message);
+      return;
+    }
 
     // 模型未设置：不产生报错会话，消息保留为未读；设置模型后（下一条消息或手动唤醒）自动补处理
     if (!String(getConfig().api.model || '').trim()) {
@@ -412,6 +419,13 @@ export class Orchestrator {
       //      （补丁前的行为：drain 无差别吃掉全部未读 → 大量 tier 0"未触发"
     //       会话 + 【已读信息】为空 + 白烧一次 LLM 调用。）
     const cfgForJudge = getConfig();
+    if (this.paused || this.aborted) return;
+    if (proactive) {
+      try {
+        if (!this.#proactiveAllowed(chatKey, getConfig())) return;
+        companionPolicy.beginTopic();
+      } catch { return; }
+    }
     let triggerEntries = [];
     if (!proactive) {
       const probe = this.store.peekUnread(chatKey, 500) || [];
@@ -790,7 +804,7 @@ export class Orchestrator {
     let ownerPersona = null;
     let ownerRules = '';
     try {
-      for (const p of skillManager.getCapabilityProviders('message.owner-check', skillContext)) {
+      for (const p of (companionPolicy.enabled() ? [] : skillManager.getCapabilityProviders('message.owner-check', skillContext))) {
         const r = p.fn({
           triggerEntries,
           kind,
@@ -1144,9 +1158,20 @@ export class Orchestrator {
         } catch (error) {
           skillManager.recordError('before-tool', error);
         }
+        if (proactive && ['send_message', 'send_sticker', 'send_poke', 'send_to', 'set_reminder'].includes(name)) {
+          try {
+            if (this.paused || this.aborted || !this.#proactiveAllowed(chatKey, getConfig())) throw new Error('当前会话不允许主动发言');
+            if (name === 'set_reminder' || name === 'send_to') throw new Error('主动话题不创建提醒或跨会话发送');
+            companionPolicy.claimTopic(session);
+          } catch (error) { blocked = { block: true, reason: error.message }; }
+        }
+        const sendGuard = proactive ? () => {
+          if (this.paused || this.aborted || !this.#proactiveAllowed(chatKey, getConfig())) throw new Error('当前会话不允许主动发言');
+          companionPolicy.claimTopic(session);
+        } : null;
         const result = blocked
           ? { content: `错误：${blocked.reason || '该工具调用被 Skill 拒绝'}`, isError: true }
-          : await executeTool(toolDefs, ctx, name, argsRaw);
+          : await withCompanionSendGuard(sendGuard, () => executeTool(toolDefs, ctx, name, argsRaw));
         try {
           await skillManager.runHook('after-tool', {
             ...skillContext, toolName: name, argsRaw, result, session
@@ -1372,13 +1397,22 @@ export class Orchestrator {
     this.proactiveTimer = setTimeout(() => { tick().catch(() => {}); }, 15000);
   }
 
+  #proactiveAllowed(chatKey, cfg) {
+    const [kind, id] = String(chatKey).split(':');
+    const groups = (cfg.allow?.groups || []).map(String);
+    return kind === 'group' && cfg.proactive?.enabled === true
+      && (groups.length ? groups.includes(id) : cfg.allowAllWhenEmpty === true)
+      && !(cfg.deny?.groups || []).map(String).includes(id) && commandMuteTier(chatKey) === null;
+  }
+
   #proactiveCandidates(cfg) {
+    try { if (!companionPolicy.canStartTopic()) return []; } catch { return []; }
     const idleMs = Math.max(300000, Number(cfg.proactive?.idleThresholdMs) || 1800000);
     const allowGroups = (cfg.allow?.groups ?? []).map(String);
     const out = [];
     for (const chatKey of this.store.listChats()) {
       const [kind, id] = chatKey.split(':');
-      if (kind !== 'group') continue;
+      if (!this.#proactiveAllowed(chatKey, cfg)) continue;
       if (allowGroups.length > 0 ? !allowGroups.includes(id) : !cfg.allowAllWhenEmpty) continue;
       const meta = this.store.getChatMeta(chatKey);
       if (meta.unread > 0) continue;
