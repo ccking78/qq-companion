@@ -18,7 +18,7 @@
 | `private/qq` | Linux QQ 登录态，首次需要重新扫码 |
 | `private/napcat` | OneBot 与 WebUI 配置 |
 | `private/plugins` | NapCat 插件目录，初始为空 |
-| `private/stack.env` | Cockpit 私网主机名与地址，不含模型密钥 |
+| `private/stack.env` | Cockpit 私网主机名、地址和首次扫码后确认的 `QQ_ACCOUNT`，不含模型密钥 |
 | `private/protected-site.private.json` | 要保护的网站容器名及 Compose 项目名 |
 | `private/migration-receipt.private.json` | 迁移计数和文件 SHA-256 |
 
@@ -45,7 +45,8 @@ NapCat 与 Agent 都将表情目录映射为 `/data/sticker-images`，方便协�
 6. 经 SSH 将私有目录传入 ECS，验证迁移清单的全部目标文件 SHA-256。目录属主设置为容器 UID/GID 1000；根目录权限 0700、配置文件 0600。不要迁移 Windows DLL、补丁或 Windows QQ 登录态。
 7. `protected-site.private.json` 格式为 `{"container":"原网站容器名","project":"原网站 Compose 项目名"}`。
 8. 安装两个 systemd unit，执行 `systemd-analyze verify`，再启用 `qq-companion.service` 与 `qq-companion-resource-guard.service`。首次仍保持 agent 暂停，完成云端扫码后核验群列表与白名单。
-9. 明确启用文件后重启 agent，实际测试无需 @ 接话、识图、发表情与已有记忆。仅重启新机器人容器验收，避免重启网站、Docker 或宿主机。
+9. 首次扫码并通过 OneBot `get_login_info` 核对专用账号后，在私有 `private/stack.env` 添加 `QQ_ACCOUNT=<已核对的专用 QQ 号>`，然后执行 `docker compose --env-file private/stack.env -f deploy/compose.yaml up -d --no-deps napcat`。固定版本的入口脚本只有收到 `ACCOUNT` 才会通过 `-q` 选择缓存账号；只保存登录目录仍会再次进入扫码流程。验证重建和重启 NapCat 均能自动登录，并重新核对白名单。账号仅保存在私有文件，不提交 Git。
+10. 将启用文件设为 `true`，调用鉴权后的 `DELETE /api/pause` 清空暂停期间的未读并恢复，再验证 agent 重启后保留启用状态。实际测试无需 @ 接话、识图、发表情与已有记忆。仅重启新机器人容器验收，避免重启网站、Docker 或宿主机。
 
 ## 资源与恢复
 

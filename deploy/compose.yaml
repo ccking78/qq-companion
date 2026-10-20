@@ -11,6 +11,7 @@ services:
       TZ: Asia/Shanghai
       NAPCAT_UID: "1000"
       NAPCAT_GID: "1000"
+      ACCOUNT: "${QQ_ACCOUNT:-}"
     ports:
       - "127.0.0.1:19399:6099"
     volumes:
