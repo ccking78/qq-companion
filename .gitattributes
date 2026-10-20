@@ -1,0 +1,10 @@
+# Preserve Linux deployment files when editing from Windows.
+/.gitattributes text eol=lf
+/.gitignore text eol=lf
+/.dockerignore text eol=lf
+/start-cloud.mjs text eol=lf
+/src/app.js text eol=lf
+/src/console-binding.js text eol=lf
+/src/cloud-healthcheck.mjs text eol=lf
+/deploy/** text eol=lf
+/test/cloud-* text eol=lf

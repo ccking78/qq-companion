@@ -1,0 +1,18 @@
+[Unit]
+Description=Protect host resources from the QQ companion
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/qq-companion
+ExecStart=/usr/bin/python3 /opt/qq-companion/deploy/resource-guard.py
+Restart=always
+RestartSec=20
+MemoryMax=64M
+CPUQuota=10%
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -58,3 +58,11 @@ logs/
 *.private.json
 verify-local-*.mjs
 repair-local-*.mjs
+
+# Cloud runtime, credentials and migration receipts
+private/
+cloud-runtime/
+
+# Python deployment helper caches
+__pycache__/
+*.py[cod]

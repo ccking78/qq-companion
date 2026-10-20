@@ -1,0 +1,22 @@
+[Unit]
+Description=Little Whale QQ companion
+Requires=docker.service
+Wants=network-online.target tailscaled.service qq-companion-resource-guard.service
+After=docker.service network-online.target tailscaled.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=30
+WorkingDirectory=/opt/qq-companion
+ExecStartPre=/usr/bin/python3 /opt/qq-companion/deploy/resource-guard.py --preflight
+ExecStart=/usr/bin/docker compose --env-file private/stack.env -f deploy/compose.yaml up -d --no-build
+ExecStop=/usr/bin/docker compose --env-file private/stack.env -f deploy/compose.yaml stop --timeout 20
+TimeoutStartSec=120
+TimeoutStopSec=45
+
+[Install]
+WantedBy=multi-user.target

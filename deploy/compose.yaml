@@ -1,0 +1,74 @@
+name: qq-companion
+services:
+  napcat:
+    image: mlikiowa/napcat-docker:v4.18.19@sha256:406611383c31cc102665207b13cf0a4c2b463e27e300ba6ee5e7cb29adabd93f
+    pull_policy: never
+    platform: linux/amd64
+    hostname: little-whale
+    restart: "on-failure:3"
+    init: true
+    environment:
+      TZ: Asia/Shanghai
+      NAPCAT_UID: "1000"
+      NAPCAT_GID: "1000"
+    ports:
+      - "127.0.0.1:19399:6099"
+    volumes:
+      - ../private/qq:/app/.config/QQ
+      - ../private/napcat:/app/napcat/config
+      - ../private/plugins:/app/napcat/plugins
+      - ../private/data/sticker-images:/data/sticker-images:ro
+    mem_limit: 768m
+    mem_reservation: 384m
+    cpus: 0.75
+    pids_limit: 200
+    shm_size: 96m
+    ulimits:
+      core: 0
+    logging:
+      driver: json-file
+      options: {max-size: "8m", max-file: "2"}
+    networks: [bot]
+  agent:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: qq-companion-agent:cloud
+    pull_policy: never
+    platform: linux/amd64
+    restart: "on-failure:3"
+    init: true
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Shanghai
+      QQ_AGENT_DATA_DIR: /data
+      QQ_AGENT_BIND_HOST: 0.0.0.0
+      QQ_AGENT_PORT: "19310"
+    extra_hosts:
+      - "${COCKPIT_HOST:?set private Cockpit hostname}:${COCKPIT_IP:?set private Cockpit Tailscale address}"
+    ports:
+      - "127.0.0.1:19310:19310"
+    volumes:
+      - ../private/data:/data
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 192m
+    mem_reservation: 96m
+    cpus: 0.50
+    pids_limit: 64
+    stop_grace_period: 25s
+    healthcheck:
+      test: [CMD, node, /app/src/cloud-healthcheck.mjs]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "8m", max-file: "2"}
+    networks: [bot]
+networks:
+  bot:
+    driver: bridge

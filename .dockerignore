@@ -1,0 +1,15 @@
+*
+!package.json
+!package-lock.json
+!start-cloud.mjs
+!src/
+!src/**
+!ui/
+!ui/**
+!assets/
+!assets/**
+!local-companion/
+!local-companion/**
+!deploy/
+deploy/*
+!deploy/Dockerfile
