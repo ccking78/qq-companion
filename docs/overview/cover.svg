@@ -36,8 +36,8 @@
   <text x="60" y="172" font-size="44" font-weight="800" fill="#f8fafc" letter-spacing="-0.8">能接话、会看图、懂斗图</text>
   <text x="60" y="228" font-size="38" font-weight="700" fill="#38bdf8" letter-spacing="-0.6">单群白名单受控的 QQ 陪伴群友</text>
 
-  <text x="60" y="280" font-size="17" fill="#cbd5e1">把普通 QQ 小号接入大语言模型与视觉能力，无需生硬 @ 唤醒即可自然参与群聊。</text>
-  <text x="60" y="308" font-size="15.5" fill="#94a3b8">默认关闭遥测与社区同步，严格锁死单群白名单、禁私聊跨群，支持本机与 ECS 常驻。</text>
+  <text x="60" y="280" font-size="16.5" fill="#cbd5e1">专用 QQ 小号接入大模型与视觉能力，免 @ 自然参与群聊与斗图。</text>
+  <text x="60" y="308" font-size="15" fill="#94a3b8">关闭遥测与社区同步，严格单群白名单，支持本机与 ECS 双部署。</text>
 
   <g transform="translate(60, 340)">
     <rect width="106" height="30" rx="15" fill="#102b46" stroke="#25638f" stroke-width="1"/>
