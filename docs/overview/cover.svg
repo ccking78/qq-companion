@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="410" viewBox="0 0 1250 410" role="img" aria-labelledby="qqc-title qqc-desc">
+<title id="qqc-title">QQ 小鲸鱼 · QQ Companion</title>
+<desc id="qqc-desc">基于 QQ-agent 与 NapCat 定制的陪伴型 QQ 群智能体：免 @ 自然接话、看图理解、表情包收藏与本机/ECS 双部署方案。</desc>
+<defs>
+  <linearGradient id="qqc-bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#081326"/>
+    <stop offset="55%" stop-color="#0f213d"/>
+    <stop offset="100%" stop-color="#0c182e"/>
+  </linearGradient>
+  <radialGradient id="qqc-halo" cx="74%" cy="46%" r="50%">
+    <stop offset="0%" stop-color="#0284c7" stop-opacity="0.34"/>
+    <stop offset="100%" stop-color="#0c182e" stop-opacity="0"/>
+  </radialGradient>
+  <pattern id="qqc-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+    <circle cx="4" cy="4" r="1.15" fill="#7dd3fc" opacity="0.22"/>
+  </pattern>
+  <clipPath id="qqc-clip"><rect width="1250" height="410" rx="24"/></clipPath>
+</defs>
+
+<g clip-path="url(#qqc-clip)" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif">
+  <rect width="1250" height="410" fill="url(#qqc-bg)"/>
+  <rect width="1250" height="410" fill="url(#qqc-halo)"/>
+  <rect x="640" y="0" width="610" height="410" fill="url(#qqc-dots)"/>
+
+  <g transform="translate(60, 48)">
+    <rect width="48" height="48" rx="14" fill="#38bdf8"/>
+    <g fill="none" stroke="#082032" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 26c3-7 10-10 17-8 4 1 6 4 7 7-3 4-9 6-15 5-4-.6-7-2-9-4z"/>
+      <circle cx="28" cy="23" r="1.6" fill="#082032"/>
+      <path d="M12 26l-3-4m3 4l-3 4"/>
+    </g>
+    <text x="64" y="23" font-size="22" font-weight="700" fill="#f0f9ff">QQ 小鲸鱼 · QQ Companion</text>
+    <text x="64" y="44" font-size="14" font-weight="500" fill="#7dd3fc">基于 K0nd1us/QQ-agent (MIT) 定制 · NapCat / OneBot</text>
+  </g>
+
+  <text x="60" y="172" font-size="44" font-weight="800" fill="#f8fafc" letter-spacing="-0.8">能接话、会看图、懂斗图</text>
+  <text x="60" y="228" font-size="38" font-weight="700" fill="#38bdf8" letter-spacing="-0.6">单群白名单受控的 QQ 陪伴群友</text>
+
+  <text x="60" y="280" font-size="17" fill="#cbd5e1">把普通 QQ 小号接入大语言模型与视觉能力，无需生硬 @ 唤醒即可自然参与群聊。</text>
+  <text x="60" y="308" font-size="15.5" fill="#94a3b8">默认关闭遥测与社区同步，严格锁死单群白名单、禁私聊跨群，支持本机与 ECS 常驻。</text>
+
+  <g transform="translate(60, 340)">
+    <rect width="106" height="30" rx="15" fill="#102b46" stroke="#25638f" stroke-width="1"/>
+    <text x="53" y="20" font-size="12.5" font-weight="600" fill="#7dd3fc" text-anchor="middle">免 @ 接话</text>
+    <rect x="116" width="118" height="30" rx="15" fill="#102b46" stroke="#25638f" stroke-width="1"/>
+    <text x="175" y="20" font-size="12.5" font-weight="600" fill="#7dd3fc" text-anchor="middle">看图与斗图</text>
+    <rect x="244" width="124" height="30" rx="15" fill="#122b38" stroke="#296e75" stroke-width="1"/>
+    <text x="306" y="20" font-size="12.5" font-weight="600" fill="#67e8f9" text-anchor="middle">隐私零遥测</text>
+    <rect x="378" width="136" height="30" rx="15" fill="#172440" stroke="#3b538a" stroke-width="1"/>
+    <text x="446" y="20" font-size="12.5" font-weight="600" fill="#a5b4fc" text-anchor="middle">本机 / ECS 双版</text>
+  </g>
+
+  <!-- Right Side: Feature Cards -->
+  <g transform="translate(722, 46)">
+    <rect width="468" height="96" rx="16" fill="#0f233b" stroke="#275580" stroke-width="1.2"/>
+    <rect x="16" y="16" width="6" height="64" rx="3" fill="#38bdf8"/>
+    <text x="36" y="36" font-size="14" font-weight="700" fill="#7dd3fc">自然群友交互 · 文字 / 图像 / 表情包</text>
+    <text x="36" y="61" font-size="13.5" fill="#e2e8f0">支持群聊自然插话、读懂图片内容、收藏并回查 QQ 表情</text>
+    <text x="36" y="83" font-size="12.5" fill="#94a3b8">NapCat 4.18.19 协议适配：MD5 回查防重复上传</text>
+  </g>
+
+  <g transform="translate(722, 157)">
+    <rect width="468" height="96" rx="16" fill="#102635" stroke="#236470" stroke-width="1.2"/>
+    <rect x="16" y="16" width="6" height="64" rx="3" fill="#22d3ee"/>
+    <text x="36" y="36" font-size="14" font-weight="700" fill="#67e8f9">强隐私与权限闸门 · 默认暂停启动</text>
+    <text x="36" y="61" font-size="13.5" fill="#e2e8f0">核对单群白名单与启用回执一致才恢复；禁私聊、禁跨群</text>
+    <text x="36" y="83" font-size="12.5" fill="#94a3b8">关闭社区同步/遥测/远程价表；凭据与记忆绝不入仓</text>
+  </g>
+
+  <g transform="translate(722, 268)">
+    <rect width="468" height="96" rx="16" fill="#15203b" stroke="#3b4d82" stroke-width="1.2"/>
+    <rect x="16" y="16" width="6" height="64" rx="3" fill="#818cf8"/>
+    <text x="36" y="36" font-size="14" font-weight="700" fill="#a5b4fc">两种部署形态 · 按需切换</text>
+    <text x="36" y="61" font-size="13.5" fill="#e2e8f0">main：Windows 一键脚本 + 动态扫码页（19310/19398）</text>
+    <text x="36" y="83" font-size="12.5" fill="#94a3b8">codex/cloud-existing-ecs：ECS 双容器 + DeepSeek 预算账本</text>
+  </g>
+</g>
+</svg>

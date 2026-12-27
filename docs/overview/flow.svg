@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="340" viewBox="0 0 1250 340" role="img" aria-labelledby="qqcf-title qqcf-desc">
+<title id="qqcf-title">QQ 小鲸鱼架构与隐私边界</title>
+<desc id="qqcf-desc">展示 QQ 群消息经 NapCat/OneBot 进入白名单守门、多模态模型与表情工具，再经隔离私有目录输出回复的完整链路。</desc>
+<defs>
+  <linearGradient id="qqcf-bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#0a1324"/>
+    <stop offset="100%" stop-color="#111d34"/>
+  </linearGradient>
+  <clipPath id="qqcf-clip"><rect width="1250" height="340" rx="20"/></clipPath>
+</defs>
+
+<g clip-path="url(#qqcf-clip)" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif">
+  <rect width="1250" height="340" fill="url(#qqcf-bg)"/>
+  <text x="48" y="46" font-size="19" font-weight="700" fill="#f1f5f9">核心运转链路：从群聊事件到自然回复（本机版与 ECS 版共用内核）</text>
+  <text x="48" y="69" font-size="13" fill="#94a3b8">所有私钥、QQ 登录态、聊天记忆与表情文件均保存在仓库外部私有目录，管理端口仅绑定回环地址</text>
+
+  <g transform="translate(48, 96)">
+    <rect width="256" height="158" rx="15" fill="#10233a" stroke="#25547d" stroke-width="1.2"/>
+    <text x="18" y="30" font-size="12" font-weight="700" fill="#7dd3fc">01 · 协议接入层</text>
+    <text x="18" y="56" font-size="16" font-weight="700" fill="#f8fafc">NapCat / OneBot</text>
+    <text x="18" y="84" font-size="13" fill="#cbd5e1">· 专用 QQ 小号扫码登录</text>
+    <text x="18" y="108" font-size="13" fill="#cbd5e1">· HTTP 19300 / WS 19301</text>
+    <text x="18" y="132" font-size="13" fill="#94a3b8">· 表情收藏与图片代理校验</text>
+  </g>
+  <path d="M310 175 L342 175" stroke="#64748b" stroke-width="2.2" fill="none"/>
+  <polygon points="342,170 352,175 342,180" fill="#38bdf8"/>
+
+  <g transform="translate(356, 96)">
+    <rect width="256" height="158" rx="15" fill="#102935" stroke="#246670" stroke-width="1.2"/>
+    <text x="18" y="30" font-size="12" font-weight="700" fill="#67e8f9">02 · 启动与权限闸门</text>
+    <text x="18" y="56" font-size="16" font-weight="700" fill="#f8fafc">白名单 + 启用回执</text>
+    <text x="18" y="84" font-size="13" fill="#cbd5e1">· 仅放行单一授权测试群</text>
+    <text x="18" y="108" font-size="13" fill="#cbd5e1">· 禁止私聊、禁止跨群</text>
+    <text x="18" y="132" font-size="13" fill="#94a3b8">· 配置不全时默认保持暂停</text>
+  </g>
+  <path d="M618 175 L650 175" stroke="#64748b" stroke-width="2.2" fill="none"/>
+  <polygon points="650,170 660,175 650,180" fill="#22d3ee"/>
+
+  <g transform="translate(664, 96)">
+    <rect width="268" height="158" rx="15" fill="#15203b" stroke="#3c4f85" stroke-width="1.2"/>
+    <text x="18" y="30" font-size="12" font-weight="700" fill="#a5b4fc">03 · Agent 决策与多模态</text>
+    <text x="18" y="56" font-size="16" font-weight="700" fill="#f8fafc">OpenAI 兼容 / DeepSeek</text>
+    <text x="18" y="84" font-size="13" fill="#cbd5e1">· 关键词 + 轻度随机接话</text>
+    <text x="18" y="108" font-size="13" fill="#cbd5e1">· 视觉理解与表情包工具</text>
+    <text x="18" y="132" font-size="13" fill="#94a3b8">· 云端版内置 18 元预算熔断</text>
+  </g>
+  <path d="M938 175 L970 175" stroke="#64748b" stroke-width="2.2" fill="none"/>
+  <polygon points="970,170 980,175 970,180" fill="#818cf8"/>
+
+  <g transform="translate(984, 96)">
+    <rect width="218" height="158" rx="15" fill="#191c34" stroke="#534685" stroke-width="1.2"/>
+    <text x="18" y="30" font-size="12" font-weight="700" fill="#c4b5fd">04 · 本地隔离资产</text>
+    <text x="18" y="56" font-size="16" font-weight="700" fill="#f8fafc">data-local / private</text>
+    <text x="18" y="84" font-size="13" fill="#cbd5e1">· 群梗与表达习惯记忆</text>
+    <text x="18" y="108" font-size="13" fill="#cbd5e1">· 表情文件与聚合账本</text>
+    <text x="18" y="132" font-size="13" fill="#94a3b8">· 控制台 127.0.0.1:19310</text>
+  </g>
+
+  <rect x="48" y="276" width="1154" height="40" rx="10" fill="#0d1a2e" stroke="#1e3657" stroke-width="1"/>
+  <text x="68" y="301" font-size="13" fill="#94a3b8">家族定位：<tspan fill="#7dd3fc" font-weight="600">qq-companion</tspan> 主打免 @ 自然陪伴与斗图；若需严格走 QQ 官方 API 的受控 @ 问答，请见同系列 <tspan fill="#a5b4fc" font-weight="600">qq-group-bot</tspan>。</text>
+</g>
+</svg>
